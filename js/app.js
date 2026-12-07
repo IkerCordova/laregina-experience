@@ -76,10 +76,24 @@
 
   function heroIn() { requestAnimationFrame(() => html.classList.add('hero-in')); if (heroBuilt) go(hs); }
 
-  function intro() {
-    const el = LR.$('#intro');
-    if (!html.classList.contains('intro-pending') || !el) { if (el) el.remove(); heroIn(); return; }
-    try { sessionStorage.setItem('lre.intro', '1'); } catch (e) { /* sin almacenamiento de sesión */ }
+  // Copia intacta de la introducción: el logotipo del encabezado la vuelve a reproducir.
+  const introTpl = LR.$('#intro') ? LR.$('#intro').cloneNode(true) : null;
+  let introOn = false;
+
+  function intro(again) {
+    let el = LR.$('#intro');
+    if (again) {
+      // con movimiento reducido no se repite: el logotipo solo lleva al inicio
+      if (introOn || !introTpl || LR.reduced) return false;
+      if (el) el.remove();
+      el = introTpl.cloneNode(true);
+      LR.$('#chrome').before(el);
+      window.scrollTo(0, 0);
+      html.classList.remove('hero-in'); // la portada vuelve a entrar al abrirse la introducción
+      html.classList.add('intro-pending');
+    } else if (!html.classList.contains('intro-pending') || !el) { if (el) el.remove(); heroIn(); return; }
+    else { try { sessionStorage.setItem('lre.intro', '1'); } catch (e) { /* sin almacenamiento de sesión */ } }
+    introOn = true;
     // máscara del destello: el monograma original, convertido en silueta
     const sym = LR.$('#lr-mono');
     const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${sym.getAttribute('viewBox')}">${sym.innerHTML.replace(/currentColor/g, '#fff')}</svg>`;
@@ -87,15 +101,18 @@
     let done = false, t = 0;
     const finish = fast => {
       if (done) return; done = true; clearTimeout(t);
+      document.removeEventListener('keydown', skip);
       el.classList.add('out'); if (fast) el.classList.add('fast');
+      if (again) hs = 0; // la portada empieza otra vez por la primera fotografía
       heroIn();
-      setTimeout(() => { html.classList.remove('intro-pending'); el.remove(); playState(); headerState(); }, fast ? 620 : 1020);
+      setTimeout(() => { html.classList.remove('intro-pending'); el.remove(); introOn = false; playState(); headerState(); }, fast ? 620 : 1020);
     };
-    const skip = e => { if (e.key === 'Escape') { finish(true); document.removeEventListener('keydown', skip); } };
-    LR.$('#introSkip').addEventListener('click', () => finish(true));
+    const skip = e => { if (e.key === 'Escape') finish(true); };
+    LR.$('#introSkip', el).addEventListener('click', () => finish(true));
     document.addEventListener('keydown', skip);
     requestAnimationFrame(() => el.classList.add('play'));
     t = setTimeout(() => finish(false), LR.lite ? 2300 : 3700);
+    return true;
   }
 
   function home() {
@@ -259,7 +276,7 @@
     nav.hidden = false; html.classList.add('nav-open');
     mbtn.setAttribute('aria-expanded', 'true'); LR.$('.menu-lbl', mbtn).textContent = 'Cerrar';
     preview(LR.$(`.navx a[href="#${current}"]`) || LR.$('.navx a[data-ph]'));
-    requestAnimationFrame(() => requestAnimationFrame(() => nav.classList.add('open')));
+    requestAnimationFrame(() => requestAnimationFrame(() => { if (html.classList.contains('nav-open')) nav.classList.add('open'); })); // si ya se cerró, no la reabre
     setTimeout(() => { const a = LR.$('.navx a[aria-current=page]') || LR.$('.navx a'); if (a) a.focus({ preventScroll: true }); }, 320);
   }
   function closeNav(focus) {
@@ -274,6 +291,15 @@
   nav.addEventListener('mouseover', e => { const a = e.target.closest('a[data-ph]'); if (a) preview(a); });
   nav.addEventListener('focusin', e => { const a = e.target.closest('a[data-ph]'); if (a) preview(a); });
   nav.addEventListener('click', e => { if (e.target.closest('a')) closeNav(false); });
+
+  // Logotipo: vuelve al inicio y repite la introducción (Cmd/Ctrl+clic abre el inicio en otra pestaña, como siempre).
+  const brand = LR.$('#top .brand');
+  if (brand && !LR.reduced) brand.title = 'Volver al inicio y repetir la introducción';
+  if (brand) brand.addEventListener('click', e => {
+    if (e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+    closeNav(false);
+    intro(true);
+  });
   document.addEventListener('keydown', e => {
     if (!nav.hidden && nav.classList.contains('open')) {
       if (e.key === 'Escape') { closeNav(true); return; }
@@ -325,7 +351,7 @@
       headerState(); playState();
       if (prev && prev !== v) { const h = LR.$('#v-' + v + ' h1'); if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); } }
     };
-    if (prev && prev !== v && document.startViewTransition && !LR.lite) { try { const vt = document.startViewTransition(swap); vt.ready.catch(() => {}); } catch (e) { swap(); } } // una transición interrumpida por otra rechaza 'ready': es normal
+    if (prev && prev !== v && document.startViewTransition && !LR.lite && !introOn) { try { const vt = document.startViewTransition(swap); vt.ready.catch(() => {}); } catch (e) { swap(); } } // una transición interrumpida por otra rechaza 'ready': es normal
     else swap();
   }
 
