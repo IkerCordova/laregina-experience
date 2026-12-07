@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://laregina-experience.vercel.app/sitemap.xml
